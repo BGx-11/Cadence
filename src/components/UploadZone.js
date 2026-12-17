@@ -1,5 +1,6 @@
 "use client";
 
+import Image from 'next/image';
 import React, { useState } from 'react';
 import { UploadCloud, Music, Sparkles, Disc3, Loader2, ArrowRight } from 'lucide-react';
 import * as Tone from 'tone';
@@ -222,6 +223,9 @@ export default function UploadZone({ onFileSelected }) {
           <span>Transpose</span>
         </div>
       </div>
+      <a href="https://iambgx.in" aria-label="BGx portfolio" style={{ display: 'block', width: 'fit-content', margin: '24px auto 0' }}>
+        <Image src="/bgx.svg" alt="BGx" width={63} height={24} unoptimized />
+      </a>
     </div>
   );
 }
