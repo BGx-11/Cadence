@@ -1,23 +1,34 @@
 "use client";
 
-import React from 'react';
-import { Music, RefreshCw } from 'lucide-react';
+import { useRef } from 'react';
+import { ArrowUpRight, RefreshCw, X } from 'lucide-react';
 import { formatTimeSignature } from '@/lib/musicTheory';
+
+function Mark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 40 40" width="38" height="38" className="cadence-mark">
+      <rect width="40" height="40" rx="12" fill="var(--accent)" />
+      <g stroke="currentColor" strokeLinecap="round" strokeWidth="3.4">
+        <path d="M8 19v5m6-12v16m6-21v26m6-20v15m6-12v5" />
+      </g>
+    </svg>
+  );
+}
 
 export default function Header({
   audioFile,
   analysisResult,
   uniqueChords,
+  chartKey,
   onResetTrack
 }) {
+  const help = useRef(null);
   if (audioFile) {
     return (
       <header className="studio-topbar">
         <div className="studio-topbar-brand">
-          <div className="logo-box">
-            <Music size={15} color="#ffffff" />
-          </div>
-          <span className="brand-name">Cadence</span>
+          <Mark />
+          <h1 className="brand-name">Cadence</h1>
           <span className="topbar-divider" />
           <span className="track-title" title={audioFile.name}>
             {audioFile.name}
@@ -27,16 +38,16 @@ export default function Header({
         <div className="studio-topbar-meta">
           {analysisResult && (
             <div className="topbar-badges">
-              <span className="topbar-badge" title="Detected Musical Key">
+              <span className="topbar-badge" title="Estimated key">
                 <span className="topbar-badge-label">KEY</span>
-                <span className="topbar-badge-val">{analysisResult.key}</span>
+                <span className="topbar-badge-val">{chartKey}</span>
               </span>
-              <span className="topbar-badge" title="Detected Tempo">
-                <span className="topbar-badge-label">BPM</span>
+              <span className="topbar-badge" title="Estimated tempo">
+                <span className="topbar-badge-label">~BPM</span>
                 <span className="topbar-badge-val">{analysisResult.bpm || '—'}</span>
               </span>
-              <span className="topbar-badge" title="Time Signature">
-                <span className="topbar-badge-label">METER</span>
+              <span className="topbar-badge" title="Estimated meter">
+                <span className="topbar-badge-label">~METER</span>
                 <span className="topbar-badge-val">{formatTimeSignature(analysisResult.timeSignature)}</span>
               </span>
               <span className="topbar-badge" title="Unique Chords Count">
@@ -54,7 +65,7 @@ export default function Header({
               title="Open or upload a new audio file"
             >
               <RefreshCw size={12} />
-              <span>New Track</span>
+              <span>New track</span>
             </button>
           )}
         </div>
@@ -63,18 +74,20 @@ export default function Header({
   }
 
   return (
-    <header className="flex-center" style={{ flexDirection: 'column', textAlign: 'center', marginBottom: '2.25rem', paddingTop: '1.75rem' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-        <div className="logo-box" style={{ width: 36, height: 36, borderRadius: '10px', background: 'var(--foreground)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Music size={18} color="#ffffff" />
-        </div>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, letterSpacing: '-0.035em', color: 'var(--foreground)' }}>
-          Cadence
-        </h1>
-      </div>
-      <p className="subtitle" style={{ color: 'var(--foreground-muted)', fontSize: '0.925rem', maxWidth: '480px', lineHeight: 1.45, marginBottom: 0 }}>
-        Instant chord recognition, 96 guitar voicings, and real-time rehearsal studio.
-      </p>
+    <header className="landing-header">
+      <div className="wordmark"><Mark />Cadence</div>
+      <button className="help-link" onClick={() => help.current.showModal()} aria-haspopup="dialog">
+        How it works <ArrowUpRight size={17} />
+      </button>
+      <dialog className="guide" ref={help} aria-labelledby="guide-title">
+        <form method="dialog"><button className="close-guide" aria-label="Close"><X size={20} /></button></form>
+        <h2 id="guide-title">How it works</h2>
+        <ol>
+          <li><strong>Choose a song</strong>Open an audio file or try the demo. Cadence processes it in your browser.</li>
+          <li><strong>Check the chords</strong>The chords, tempo and meter are estimates. Tap a diagram to hear it or use the pencil to change a chord.</li>
+          <li><strong>Play along</strong>Slow the track down, repeat a section or switch to the chord sheet to save a copy.</li>
+        </ol>
+      </dialog>
     </header>
   );
 }

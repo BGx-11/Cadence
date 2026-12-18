@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from 'react';
-import { Music, Edit2, Check, RotateCcw, X, Volume2 } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Edit2, RotateCcw } from 'lucide-react';
 import NowPlayingHero from '@/components/NowPlayingHero';
 import ChordChart from '@/components/ChordChart';
 import { isDownbeat } from '@/lib/musicTheory';
@@ -18,9 +18,6 @@ export default function TimelineView({
   currentTime,
   duration,
   isPlaying,
-  difficulty,
-  chordPacing = 'smart',
-  capoFret,
   PX_PER_SEC,
   beatsTrackRef,
   timelineTrackRef,
@@ -29,48 +26,48 @@ export default function TimelineView({
   leftHanded = false,
   onEditChord,
 }) {
-  const [editingId, setEditingId] = useState(null);
-  const [editValue, setEditValue] = useState('');
+  const editor = useRef(null);
+  const [editing, setEditing] = useState(null);
+
+  function openEditor(chord) {
+    setEditing(chord);
+    editor.current.showModal();
+    const input = editor.current.querySelector('input');
+    input.value = chord.chord;
+    input.select();
+  }
+
   return (
     <div className="glass-panel">
-      <div className="section-header" style={{ marginBottom: '0.75rem' }}>
-        <div className="icon-circle">
-          <Music size={14} />
-        </div>
-        <h3>Progression Timeline</h3>
-        {chordPacing && (
-          <span style={{
-            marginLeft: 'auto',
-            fontSize: '0.7rem',
-            padding: '2px 8px',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-sm)',
-            fontFamily: 'var(--font-mono)',
-            fontWeight: 600,
-            textTransform: 'capitalize'
-          }}>
-            {chordPacing} Pacing
-          </span>
-        )}
-        {difficulty === 'easy' && capoFret > 0 && (
-          <span style={{
-            marginLeft: chordPacing ? '0.4rem' : 'auto',
-            fontSize: '0.7rem',
-            padding: '2px 8px',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-sm)',
-            fontFamily: 'var(--font-mono)',
-            fontWeight: 600
-          }}>
-            Capo {capoFret}
-          </span>
-        )}
-      </div>
+      <dialog ref={editor} className="guide chord-editor" aria-labelledby="edit-title">
+        <form method="dialog" onSubmit={event => {
+          const value = event.currentTarget.elements.chord.value.trim();
+          onEditChord(editing.id, value);
+        }}>
+          <h2 id="edit-title">Edit chord</h2>
+          <label>Chord at {formatTime(editing?.time ?? 0)}
+            <input name="chord" maxLength={12} required autoComplete="off" spellCheck={false} />
+          </label>
+          <div className="editor-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => editor.current.close()}>Cancel</button>
+            <button className="btn btn-primary">Save chord</button>
+          </div>
+          {editing?.isUserEdited && (
+            <button type="button" className="btn btn-secondary" onClick={() => {
+              onEditChord(editing.id, null);
+              editor.current.close();
+            }}>
+              <RotateCcw size={14} /> Restore detected chord
+            </button>
+          )}
+        </form>
+      </dialog>
 
       {/* Now Playing Live Hero Display */}
       {activeChord && (
         <NowPlayingHero
           activeChord={activeChord}
+          onEdit={openEditor}
           nextChord={nextChord}
           timeUntilNextChord={timeUntilNextChord}
           activeChordBeats={activeChordBeats}
@@ -91,7 +88,7 @@ export default function TimelineView({
           ref={beatsTrackRef}
           style={{
             position: 'absolute',
-            left: '50%',
+            left: 'var(--playhead)',
             top: 0,
             height: '100%',
             transform: `translateX(-${currentTime * PX_PER_SEC}px)`,
@@ -127,7 +124,7 @@ export default function TimelineView({
           ref={timelineTrackRef}
           style={{
             position: 'absolute',
-            left: '50%',
+            left: 'var(--playhead)',
             top: 0,
             height: '100%',
             transform: `translateX(-${currentTime * PX_PER_SEC}px)`,
@@ -161,11 +158,14 @@ export default function TimelineView({
                 style={{
                   left: `${leftPos}px`,
                   width: `${width}px`,
-                  height: '230px',
                   transform: 'translateY(-50%)',
                   cursor: 'pointer'
                 }}
                 onClick={() => onSeek(c.time)}
+                onKeyDown={event => {
+                  if (event.target === event.currentTarget && event.key === 'Enter') onSeek(c.time);
+                }}
+                tabIndex={isActive ? 0 : -1}
                 title={`Click to seek to ${c.chord} at ${formatTime(c.time)}`}
               >
                 {/* Active progress fill line */}
@@ -174,120 +174,23 @@ export default function TimelineView({
                 )}
 
                 <div className="chord-card-inner">
-                  {/* Leading edge header with Roman numeral & Edit capability (FEAT-29, FEAT-34) */}
                   <div className="chord-card-header">
-                    {editingId === chordId ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '3px', width: '100%' }} onClick={e => e.stopPropagation()}>
-                        <input
-                          autoFocus
-                          value={editValue}
-                          onChange={e => setEditValue(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') {
-                              if (onEditChord) onEditChord(chordId, editValue.trim());
-                              setEditingId(null);
-                            } else if (e.key === 'Escape') {
-                              setEditingId(null);
-                            }
-                          }}
-                          style={{
-                            width: '48px',
-                            fontSize: '0.85rem',
-                            fontWeight: 700,
-                            padding: '1px 4px',
-                            borderRadius: 'var(--radius-sm)',
-                            border: '1px solid var(--border-strong)',
-                            background: 'var(--bg)',
-                            color: 'var(--foreground)',
-                            fontFamily: 'var(--font-sans)',
-                          }}
-                        />
-                        <button
-                          className="btn btn-primary"
-                          style={{ padding: '2px 5px', minWidth: 'auto', height: '22px' }}
-                          onClick={() => {
-                            if (onEditChord) onEditChord(chordId, editValue.trim());
-                            setEditingId(null);
-                          }}
-                          title="Save chord"
-                        >
-                          <Check size={10} />
-                        </button>
-                        <button
-                          className="btn btn-secondary"
-                          style={{ padding: '2px 5px', minWidth: 'auto', height: '22px' }}
-                          onClick={() => setEditingId(null)}
-                          title="Cancel"
-                        >
-                          <X size={10} />
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <span
-                          className="chord-card-name"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            playChordStrum(c.chord);
-                          }}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', cursor: 'pointer' }}
-                          title={`Click to strum ${c.chord}`}
-                        >
-                          {c.chord}
-                          {c.romanNumeral && (
-                            <span style={{
-                              fontSize: '0.625rem',
-                              fontFamily: 'var(--font-mono)',
-                              color: 'var(--foreground-dim)',
-                              fontWeight: 600,
-                              lineHeight: 1
-                            }}>
-                              {c.romanNumeral}
-                            </span>
-                          )}
-                        </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '2px', marginLeft: 'auto' }}>
-                          {c.isUserEdited && onEditChord && (
-                            <button
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer',
-                                padding: '2px',
-                                color: 'var(--foreground-muted)'
-                              }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onEditChord(chordId, null);
-                              }}
-                              title={`Revert to detected: ${c.originalChord}`}
-                            >
-                              <RotateCcw size={10} />
-                            </button>
-                          )}
-                          {onEditChord && (
-                            <button
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer',
-                                padding: '2px',
-                                color: 'var(--foreground-dim)'
-                              }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingId(chordId);
-                                setEditValue(c.chord);
-                              }}
-                              title="Edit chord (FEAT-29)"
-                            >
-                              <Edit2 size={10} />
-                            </button>
-                          )}
-                          <span className="chord-card-time">{formatTime(c.time)}</span>
-                        </div>
-                      </>
+                    <button className="chord-card-name" onClick={event => {
+                      event.stopPropagation();
+                      playChordStrum(c.chord);
+                    }} title={`Strum ${c.chord}`}>
+                      {c.chord}
+                      {width > 115 && c.romanNumeral && <sup>{c.romanNumeral}</sup>}
+                    </button>
+                    {onEditChord && width > 75 && (
+                      <button className="edit-trigger" title="Edit chord" onClick={event => {
+                        event.stopPropagation();
+                        openEditor(c);
+                      }}>
+                        <Edit2 size={14} />
+                      </button>
                     )}
+                    {width > 150 && <span className="chord-card-time">{formatTime(c.time)}</span>}
                   </div>
 
                   {/* Beat dots if card width allows */}
@@ -316,7 +219,7 @@ export default function TimelineView({
                       style={{ cursor: 'pointer' }}
                       title={`Click to hear acoustic strum of ${c.chord}`}
                     >
-                      <ChordChart chordName={c.chord} width={Math.min(110, width - 16)} height={135} leftHanded={leftHanded} />
+                      <ChordChart chordName={c.chord} width={Math.min(88, width - 16)} height={106} leftHanded={leftHanded} />
                     </div>
                   )}
 

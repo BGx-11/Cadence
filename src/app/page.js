@@ -2,18 +2,18 @@
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import * as Tone from 'tone';
-import { Zap, Share2, Check } from 'lucide-react';
+import { Zap } from 'lucide-react';
 
 import Header from '@/components/Header';
 import UploadZone from '@/components/UploadZone';
 import PlayerControls from '@/components/PlayerControls';
-import AnalysisBadges from '@/components/AnalysisBadges';
+import ChartActions from '@/components/ChartActions';
 import Visualizer from '@/components/Visualizer';
 import SettingsBar from '@/components/SettingsBar';
 import SectionMarkers from '@/components/SectionMarkers';
 import TimelineView from '@/components/TimelineView';
 import ChordSheetView from '@/components/ChordSheetView';
-import { getRomanNumeral, simplifyChord, transposeChordName, transposeKey, normalizeUserEditedChord, smartSmoothChords, formatPracticeChartText, isDownbeat } from '@/lib/musicTheory';
+import { getRomanNumeral, simplifyChord, transposeChordName, transposeKey, normalizeUserEditedChord, smartSmoothChords, isDownbeat } from '@/lib/musicTheory';
 import { playMetronomeClick, disposeSynths } from '@/lib/audioSynth';
 
 export default function Home() {
@@ -42,7 +42,6 @@ export default function Home() {
   const [leftHanded, setLeftHanded] = useState(false);
   const [speedTrainer, setSpeedTrainer] = useState(false);
   const [audioFocus, setAudioFocus] = useState('full'); // 'full' | 'chords' | 'bass' | 'lead-cut'
-  const [chartCopied, setChartCopied] = useState(false);
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
   const [userChordOverrides, setUserChordOverrides] = useState({});
   const speedTrainerRef = useRef(speedTrainer);
@@ -101,8 +100,6 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    initWorker();
-
     return () => {
       workerRef.current?.terminate();
       if (audioRef.current) {
@@ -121,7 +118,7 @@ export default function Home() {
       disposeSynths();
       cancelAnimationFrame(animationRef.current);
     };
-  }, [initWorker]);
+  }, []);
 
   // Update EQ Focus filter (Orbiter-inspired frequency & stem isolation)
   useEffect(() => {
@@ -196,6 +193,56 @@ export default function Home() {
   const updateTimeRef = useRef(null);
   const lastStateTimeRef = useRef(0);
 
+  const restartLoop = useCallback(() => {
+    audioRef.current.currentTime = loopStart;
+    setCurrentTime(loopStart);
+    lastStateTimeRef.current = loopStart;
+
+    // Progressive Tempo Speed Trainer (FEAT-17): Accelerate by +0.05x on each loop repetition up to 1.00x
+    if (speedTrainerRef.current && playbackRateRef.current < 1.0) {
+      const nextRate = Math.min(1.0, Math.round((playbackRateRef.current + 0.05) * 100) / 100);
+      playbackRateRef.current = nextRate;
+      setPlaybackRate(nextRate);
+      if (audioRef.current) audioRef.current.playbackRate = nextRate;
+    }
+
+    if (timelineTrackRef.current) {
+      timelineTrackRef.current.style.transform = `translateX(-${loopStart * PX_PER_SEC}px)`;
+    }
+    if (beatsTrackRef.current) {
+      beatsTrackRef.current.style.transform = `translateX(-${loopStart * PX_PER_SEC}px)`;
+    }
+    if (analysisResult?.beats) {
+      const idx = analysisResult.beats.findIndex(b => b >= loopStart);
+      lastBeatIndexRef.current = idx >= 0 ? idx : 0;
+    }
+  }, [loopStart, analysisResult]);
+
+  // Playback can end between animation frames when the loop reaches the last sample.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.onended = async () => {
+      cancelAnimationFrame(animationRef.current);
+      if (loopEnabled && loopEnd > loopStart) {
+        restartLoop();
+        try {
+          await audio.play();
+          if (audioRef.current === audio && !audio.paused) {
+            animationRef.current = requestAnimationFrame(updateTimeRef.current);
+          }
+        } catch {
+          if (audioRef.current === audio) setIsPlaying(false);
+        }
+        return;
+      }
+      setIsPlaying(false);
+      setCurrentTime(0);
+      lastStateTimeRef.current = 0;
+    };
+    return () => { audio.onended = null; };
+  }, [audioFile, loopEnabled, loopStart, loopEnd, restartLoop]);
+
   const updateTime = useCallback(() => {
     if (audioRef.current && !audioRef.current.paused) {
       const cur = audioRef.current.currentTime;
@@ -210,28 +257,7 @@ export default function Home() {
 
       // Handle loop points
       if (loopEnabled && loopEnd > loopStart && cur >= loopEnd) {
-        audioRef.current.currentTime = loopStart;
-        setCurrentTime(loopStart);
-        lastStateTimeRef.current = loopStart;
-
-        // Progressive Tempo Speed Trainer (FEAT-17): Accelerate by +0.05x on each loop repetition up to 1.00x
-        if (speedTrainerRef.current && playbackRateRef.current < 1.0) {
-          const nextRate = Math.min(1.0, Math.round((playbackRateRef.current + 0.05) * 100) / 100);
-          playbackRateRef.current = nextRate;
-          setPlaybackRate(nextRate);
-          if (audioRef.current) audioRef.current.playbackRate = nextRate;
-        }
-
-        if (timelineTrackRef.current) {
-          timelineTrackRef.current.style.transform = `translateX(-${loopStart * PX_PER_SEC}px)`;
-        }
-        if (beatsTrackRef.current) {
-          beatsTrackRef.current.style.transform = `translateX(-${loopStart * PX_PER_SEC}px)`;
-        }
-        if (analysisResult?.beats) {
-          const idx = analysisResult.beats.findIndex(b => b >= loopStart);
-          lastBeatIndexRef.current = idx >= 0 ? idx : 0;
-        }
+        restartLoop();
       } else {
         // Audio Metronome Click Track (studio-grade beat sync)
         if (metronomeEnabledRef.current && analysisResult?.beats && analysisResult.beats.length > 0) {
@@ -257,7 +283,7 @@ export default function Home() {
         animationRef.current = requestAnimationFrame(updateTimeRef.current);
       }
     }
-  }, [loopEnabled, loopEnd, loopStart, PX_PER_SEC, analysisResult]);
+  }, [loopEnabled, loopEnd, loopStart, PX_PER_SEC, analysisResult, restartLoop]);
 
   useEffect(() => {
     updateTimeRef.current = updateTime;
@@ -315,6 +341,7 @@ export default function Home() {
     setAnalysisProgress({ stage: '', progress: 0 });
     setIsPlaying(false);
     setCurrentTime(0);
+    lastStateTimeRef.current = 0;
     setDuration(0);
     setTranspose(0);
     setPlaybackRate(1.0);
@@ -326,10 +353,11 @@ export default function Home() {
     disposeSynths();
     setUserChordOverrides({});
 
-    // Cancel any in-flight worker job and reinitialize worker
+    // Cancel any in-flight worker job before returning to the picker
     currentAnalysisIdRef.current++;
-    initWorker();
-  }, [initWorker]);
+    workerRef.current?.terminate();
+    workerRef.current = null;
+  }, []);
 
   const processAudioFile = async (file) => {
     if (!file) return;
@@ -415,18 +443,6 @@ export default function Home() {
     audio.playbackRate = playbackRate;
     audioRef.current = audio;
 
-    audio.onended = () => {
-      setIsPlaying(false);
-      setCurrentTime(0);
-      if (timelineTrackRef.current) {
-        timelineTrackRef.current.style.transform = 'translateX(0px)';
-      }
-      if (beatsTrackRef.current) {
-        beatsTrackRef.current.style.transform = 'translateX(0px)';
-      }
-      cancelAnimationFrame(animationRef.current);
-    };
-
     audio.onerror = (e) => {
       // Discard error if audio element was unmounted, superseded, or cleared
       if (
@@ -469,6 +485,7 @@ export default function Home() {
       const MAX_DURATION_SEC = 20 * 60;
       if (audioBuffer.duration > MAX_DURATION_SEC) {
         setIsAnalyzing(false);
+        handleResetToNewTrack();
         alert(`Track duration is too long (${(audioBuffer.duration / 60).toFixed(1)} min). Maximum supported duration is 20 minutes.`);
         return;
       }
@@ -521,6 +538,7 @@ export default function Home() {
       if (analysisId !== currentAnalysisIdRef.current) return;
       console.error("Error setting up audio:", err.message || err);
       setIsAnalyzing(false);
+      handleResetToNewTrack();
       alert("Could not decode audio: " + (err.message || String(err)));
     }
   };
@@ -587,6 +605,7 @@ export default function Home() {
   // Global Keyboard Shortcuts (UI-09): Space (Play/Pause), Left/Right (Seek ±5s), [ ] (Loop In/Out), + - (Transpose)
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (!audioFile || e.target?.closest?.('dialog') || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = e.target?.tagName;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target?.isContentEditable) return;
       if (e.code === 'Space' && (tag === 'BUTTON' || e.target?.getAttribute('role') === 'button')) return;
@@ -619,7 +638,7 @@ export default function Home() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay, seekTo, currentTime, duration]);
+  }, [togglePlay, seekTo, currentTime, duration, audioFile]);
 
   // ─── Chord Processing ──────────────────────────────────────────────
 
@@ -761,6 +780,8 @@ export default function Home() {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  const formatChordTime = t => formatTime(Math.round(t));
+
   // Count unique chords
   const uniqueChords = useMemo(() => {
     if (!processedChords.length) return 0;
@@ -792,7 +813,7 @@ export default function Home() {
       return;
     }
     const bpm = analysisResult?.bpm || 120;
-    const ts = analysisResult?.timeSignature || 4;
+    const ts = analysisResult?.timeSignature?.numerator || Number(analysisResult?.timeSignature) || 4;
     const barDuration = (60 / bpm) * ts;
     const loopDuration = barDuration * 4;
     const start = Math.max(0, currentTime - 0.5);
@@ -802,32 +823,13 @@ export default function Home() {
     setLoopEnabled(true);
   }, [duration, analysisResult, currentTime]);
 
-  // 1-Click Practice Chord Chart Export (inspired by Orbiter's RenderView)
-  const handleExportChart = useCallback(() => {
-    if (!analysisResult) return;
-    const chartText = formatPracticeChartText({
-      title: audioFile?.name || 'Untitled Song',
-      key: analysisResult.key,
-      bpm: analysisResult.bpm,
-      timeSignature: analysisResult.timeSignature,
-      capoFret: difficulty === 'easy' ? capoFret : 0,
-      sections: analysisResult.sections,
-      chords: processedChords
-    });
-
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(chartText);
-      setChartCopied(true);
-      setTimeout(() => setChartCopied(false), 2000);
-    }
-  }, [analysisResult, audioFile, difficulty, capoFret, processedChords]);
-
   return (
-    <div className={`container ${audioFile ? 'studio-active' : ''}`}>
+    <div className={`container ${audioFile ? 'studio-active' : 'landing'}`}>
       {/* ─── Header / Studio Topbar ─────────────────────────────────── */}
       <Header
         audioFile={audioFile}
         analysisResult={analysisResult}
+        chartKey={analysisResult && transposeKey(analysisResult.key, transpose)}
         uniqueChords={uniqueChords}
         onResetTrack={handleResetToNewTrack}
       />
@@ -860,42 +862,30 @@ export default function Home() {
           {analysisResult && processedChords.length > 0 && (
             <section className="rehearsal-stage" aria-label="Chord Rehearsal Stage">
               <div className="stage-header-row">
-                <div className="stage-title-wrap">
-                  <span className="stage-title">Rehearsal Stage</span>
-                  <div className="stage-pills">
-                    {difficulty === 'easy' && capoFret > 0 && (
-                      <span className="stage-pill">Capo {capoFret}</span>
-                    )}
-                    <span className="stage-pill">{chordPacing}</span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div className="segmented-control stage-toggle">
-                    <button
-                      className={`segmented-btn ${viewMode === 'timeline' ? 'active' : ''}`}
-                      onClick={() => setViewMode('timeline')}
-                    >
-                      Timeline
-                    </button>
-                    <button
-                      className={`segmented-btn ${viewMode === 'sheet' ? 'active' : ''}`}
-                      onClick={() => setViewMode('sheet')}
-                    >
-                      Chord Sheet
-                    </button>
-                  </div>
-
+                <div className="segmented-control stage-toggle">
                   <button
-                    className="btn btn-secondary"
-                    style={{ padding: '4px 10px', fontSize: '0.78rem', gap: '5px' }}
-                    onClick={handleExportChart}
-                    title="Copy formatted chord practice chart to clipboard"
+                    className={`segmented-btn ${viewMode === 'timeline' ? 'active' : ''}`}
+                    aria-pressed={viewMode === 'timeline'}
+                    onClick={() => setViewMode('timeline')}
                   >
-                    {chartCopied ? <Check size={12} /> : <Share2 size={12} />}
-                    <span>{chartCopied ? 'Copied Chart!' : 'Export Chart'}</span>
+                    Timeline
+                  </button>
+                  <button
+                    className={`segmented-btn ${viewMode === 'sheet' ? 'active' : ''}`}
+                    aria-pressed={viewMode === 'sheet'}
+                    onClick={() => setViewMode('sheet')}
+                  >
+                    Chord sheet
                   </button>
                 </div>
+                {capoFret > 0 && <span className="stage-pill">Capo {capoFret}</span>}
+                <ChartActions
+                  title={audioFile.name}
+                  analysisResult={analysisResult}
+                  chords={processedChords}
+                  capoFret={capoFret}
+                  chartKey={transposeKey(analysisResult.key, transpose)}
+                />
               </div>
 
               {viewMode === 'timeline' ? (
@@ -910,15 +900,12 @@ export default function Home() {
                   currentTime={currentTime}
                   duration={duration}
                   isPlaying={isPlaying}
-                  difficulty={difficulty}
-                  chordPacing={chordPacing}
-                  capoFret={capoFret}
                   leftHanded={leftHanded}
                   PX_PER_SEC={PX_PER_SEC}
                   beatsTrackRef={beatsTrackRef}
                   timelineTrackRef={timelineTrackRef}
                   onSeek={seekTo}
-                  formatTime={formatTime}
+                  formatTime={formatChordTime}
                   onEditChord={handleEditChord}
                 />
               ) : (
@@ -928,11 +915,8 @@ export default function Home() {
                   analysisResult={analysisResult}
                   currentTime={currentTime}
                   duration={duration}
-                  difficulty={difficulty}
-                  capoFret={capoFret}
                   onSeek={seekTo}
-                  formatTime={formatTime}
-                  audioFile={audioFile}
+                  formatTime={formatChordTime}
                 />
               )}
             </section>
@@ -940,7 +924,6 @@ export default function Home() {
 
           {/* ─── Studio Player Dock (Waveform & Transport) ───────────── */}
           <PlayerControls
-            audioFile={audioFile}
             isPlaying={isPlaying}
             currentTime={currentTime}
             duration={duration}
@@ -955,11 +938,12 @@ export default function Home() {
             onToggleMetronome={() => setMetronomeEnabled(m => !m)}
             onSetCurrentLoop={handleSetCurrentLoop}
             onClearLoop={() => setLoopEnabled(false)}
+            playbackRate={playbackRate}
+            onPlaybackRateChange={setPlaybackRate}
             onTogglePlay={togglePlay}
             onSeek={seekTo}
             onSkipBackward={skipBackward}
             onSkipForward={skipForward}
-            onResetTrack={handleResetToNewTrack}
             formatTime={formatTime}
           />
 

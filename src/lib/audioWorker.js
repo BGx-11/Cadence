@@ -22,6 +22,7 @@ import {
   consolidateChords,
   detectTimeSignature,
   detectSections,
+  includeOpeningBeat,
   computeWaveformData
 } from './workerDSP';
 
@@ -115,6 +116,8 @@ self.onmessage = async (e) => {
             }
           }
         }
+
+        rawBeats = includeOpeningBeat(rawBeats, bpm, audioData, sampleRate);
 
         // Fallback grid if audio has sparse beats (e.g. ambient/classical intro)
         if (rawBeats.length < 4) {

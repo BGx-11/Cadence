@@ -46,11 +46,21 @@ import {
   consolidateChords,
   detectTimeSignature,
   computeEmissionScores,
+  includeOpeningBeat,
   scoreChordMatch
 } from '../src/lib/workerDSP.js';
 
 (async () => {
   console.log('--- Running Cadence Invariant Suite ---');
+
+  {
+    const beats = [0.75, 1.5, 2.25, 3];
+    const samples = new Float32Array(800);
+    assert(includeOpeningBeat(beats, 80, samples, 8000) === beats, 'Keep a silent lead-in');
+    samples.fill(0.1);
+    assert(includeOpeningBeat(beats, 80, samples, 8000).join() === '0,0.75,1.5,2.25,3', 'Include the first audible beat');
+    assert(includeOpeningBeat(beats, 120, samples, 8000) === beats, 'Preserve an offset beat grid');
+  }
 
   // 1. Verify DSP-01: Real Chord Template Dimensions & Diminished Weights
   {

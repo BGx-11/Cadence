@@ -5,7 +5,8 @@ import { Play, Pause, SkipBack, SkipForward, Zap, Repeat, Timer, X } from 'lucid
 import WaveformDisplay from '@/components/WaveformDisplay';
 
 export default function PlayerControls({
-  audioFile,
+  playbackRate,
+  onPlaybackRateChange,
   isPlaying,
   currentTime,
   duration,
@@ -24,7 +25,6 @@ export default function PlayerControls({
   onSeek,
   onSkipBackward,
   onSkipForward,
-  onResetTrack,
   formatTime,
 }) {
   return (
@@ -69,6 +69,16 @@ export default function PlayerControls({
           <span className="current-time">{formatTime(currentTime)}</span>
           <span className="time-sep">/</span>
           <span className="total-time">{formatTime(duration)}</span>
+          <select
+            className="dock-rate"
+            aria-label="Playback speed"
+            value={playbackRate}
+            onChange={event => onPlaybackRateChange(Number(event.target.value))}
+          >
+            {Array.from(new Set([0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, playbackRate]))
+              .sort((a, b) => a - b)
+              .map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+          </select>
         </div>
 
         {/* Center: Transport buttons */}
@@ -107,31 +117,34 @@ export default function PlayerControls({
           {loopEnabled && loopEnd > loopStart ? (
             <button
               className="transport-loop-btn active"
+              aria-label="Clear loop" aria-pressed="true"
               onClick={onClearLoop}
               title="Active loop region. Click to clear"
             >
-              <Repeat size={11} />
+              <Repeat size={16} />
               <span>{formatTime(loopStart)}–{formatTime(loopEnd)}</span>
               <X size={10} style={{ marginLeft: 2 }} />
             </button>
           ) : (
             <button
               className="transport-loop-btn"
+              aria-label="Loop section" aria-pressed="false"
               onClick={onSetCurrentLoop}
               title="Set loop around current playback position (hotkeys: [ and ])"
             >
-              <Repeat size={11} />
-              <span>Loop [ ]</span>
+              <Repeat size={16} />
+              <span>Loop</span>
             </button>
           )}
 
           {/* Metronome click toggle */}
           <button
             className={`transport-metronome-btn ${metronomeEnabled ? 'active' : ''}`}
+            aria-pressed={metronomeEnabled}
             onClick={onToggleMetronome}
             title={metronomeEnabled ? 'Disable audio metronome click' : 'Enable audio metronome click (woodblock tick on beats)'}
           >
-            <Timer size={11} />
+            <Timer size={16} />
             <span>Click</span>
           </button>
         </div>
@@ -140,7 +153,7 @@ export default function PlayerControls({
         <div className="dock-meta-right">
           {isAnalyzing ? (
             <span className="dock-status-pill animate-pulse">
-              <Zap size={11} />
+              <Zap size={16} />
               <span>{analysisProgress.stage || 'Analyzing...'}</span>
             </span>
           ) : (
