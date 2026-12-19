@@ -327,7 +327,7 @@ export default React.memo(function ChordChart({ chordName, width = 130, height =
       }}>
         {chordName}
       </h4>
-      <svg width={width} height={height} style={{ overflow: 'visible' }}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow: 'visible' }}>
 
         {/* Nut / Top bar */}
         <line

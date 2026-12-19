@@ -569,3 +569,13 @@ export function computeWaveformData(audioData, numBins) {
   
   return waveform;
 }
+
+// Some beat trackers first fire one full beat into a recording.
+// Fill in the first pulse only when sound starts immediately and the grid lines up.
+export function includeOpeningBeat(beats, bpm, samples, sampleRate) {
+  if (beats.length < 4 || !(bpm > 0) || Math.abs(beats[0] - 60 / bpm) > 0.06) return beats;
+  const end = Math.min(samples.length, Math.floor(sampleRate * 0.08));
+  let energy = 0;
+  for (let i = 0; i < end; i++) energy += samples[i] ** 2;
+  return energy > end * 0.0001 ? [0, ...beats] : beats;
+}

@@ -132,15 +132,17 @@ export default function SettingsBar({
           >
             −
           </button>
-          <span
-            className="stepper-val"
+          <button
+            className="stepper-val reset-speed"
+            onClick={() => onPlaybackRateChange(1)}
+            title="Reset to normal speed"
             style={{
               color: playbackRate === 1.0 ? 'var(--foreground-muted)' : 'var(--foreground)',
               fontWeight: 700
             }}
           >
-            {playbackRate.toFixed(2)}x
-          </span>
+            {playbackRate.toFixed(2)}×
+          </button>
           <button
             className="stepper-btn"
             onClick={() => onPlaybackRateChange(Math.min(2.0, playbackRate + 0.25))}
@@ -154,7 +156,7 @@ export default function SettingsBar({
           onClick={() => onSpeedTrainerChange(!speedTrainer)}
           title="Speed Trainer increments tempo by +0.05x on each loop repetition up to 1.00x"
         >
-          {speedTrainer ? '⚡ Trainer ON' : '⚡ Trainer'}
+          {speedTrainer ? 'Trainer ON' : 'Trainer'}
         </button>
       </div>
 
@@ -169,7 +171,7 @@ export default function SettingsBar({
             { id: 'full', label: 'Full', desc: 'Balanced natural studio mix' },
             { id: 'chords', label: 'Chords', desc: 'Boosts rhythm guitar and piano harmonic frequencies' },
             { id: 'bass', label: 'Bass', desc: 'Isolates bass root notes' },
-            { id: 'lead-cut', label: 'Vocal Cut', desc: 'Attenuates lead vocals so backing accompaniment emerges' }
+            { id: 'lead-cut', label: 'Vocal cut', desc: 'Attenuates lead vocals so backing accompaniment emerges' }
           ].map((mode) => (
             <button
               key={mode.id}

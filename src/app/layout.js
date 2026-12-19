@@ -1,30 +1,27 @@
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import localFont from 'next/font/local';
+import './globals.css';
+import './landing.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const sans = localFont({
+  src: '../../public/fonts/archivo-variable.woff2',
+  variable: '--font-archivo',
+  weight: '100 900',
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const serif = localFont({
+  src: '../../public/fonts/serif-italic.woff2',
+  variable: '--font-serif',
+  style: 'italic',
 });
 
 export const metadata = {
-  title: "Cadence — Instant Chord Detection & Key Analysis",
-  description: "Upload any song to instantly detect chords, key, BPM, and timing. Transpose, simplify, and play along with real-time chord visualization.",
-  keywords: ["chord detection", "key analysis", "bpm detection", "guitar chords", "audio analysis", "music theory", "nextjs", "tonejs"],
-  openGraph: {
-    title: "Cadence — Instant Chord Detection & Key Analysis",
-    description: "Key, tempo, and chord recognition engine with synchronized interactive playback.",
-    type: "website",
-  },
+  title: 'Cadence — Find chords and play along',
+  description: 'Find chords in your music, follow guitar shapes, and practise tricky sections at your own speed. Audio stays on your device.',
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
       <body>{children}</body>
     </html>
   );
