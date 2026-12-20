@@ -1,5 +1,6 @@
 "use client";
 
+import Link from 'next/link';
 import { useRef } from 'react';
 import { ArrowUpRight, RefreshCw, X } from 'lucide-react';
 import { formatTimeSignature } from '@/lib/musicTheory';
@@ -87,6 +88,7 @@ export default function Header({
           <li><strong>Check the chords</strong>The chords, tempo and meter are estimates. Tap a diagram to hear it or use the pencil to change a chord.</li>
           <li><strong>Play along</strong>Slow the track down, repeat a section or switch to the chord sheet to save a copy.</li>
         </ol>
+        <Link href="/find-guitar-chords" className="help-link">Guitar practice guide <ArrowUpRight size={16} /></Link>
       </dialog>
     </header>
   );

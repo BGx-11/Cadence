@@ -1,4 +1,5 @@
 import localFont from 'next/font/local';
+import { description, pageMetadata, site } from './site';
 import './globals.css';
 import './landing.css';
 
@@ -15,8 +16,10 @@ const serif = localFont({
 });
 
 export const metadata = {
-  title: 'Cadence — Find chords and play along',
-  description: 'Find chords in your music, follow guitar shapes, and practise tricky sections at your own speed. Audio stays on your device.',
+  metadataBase: new URL(site),
+  applicationName: 'Cadence',
+  authors: [{ name: 'BGx', url: 'https://iambgx.in/' }],
+  ...pageMetadata('/', 'Cadence by BGx | Guitar chord finder for songs', description),
 };
 
 export default function RootLayout({ children }) {

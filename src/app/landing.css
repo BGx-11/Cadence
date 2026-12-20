@@ -30,6 +30,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   font-size: 14px;
 }
 .landing-footer img { filter: brightness(.1); }
+.guide .help-link { color: var(--accent-ink); margin-top: 16px; width: fit-content; }
 .guide {
   margin: auto;
   max-width: min(440px, 92vw);
