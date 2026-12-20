@@ -22,9 +22,9 @@
 
 - **⚡ Client-Side Audio Pipeline**: 100% private, zero-backend processing. Audio decoding, resampling, and DSP feature extraction run entirely in the browser using WebAssembly and Web Workers.
 - **🎼 Harmonic Analysis Pipeline**:
-  - Harmonic Pitch Class Profile (HPCP) chromagram extraction.
+  - Harmonic Pitch Class Profiles (HPCP) combine direct and whitened spectral peaks. Chord scoring considers inversions, the musical key and recurring chords.
   - Viterbi path decoding / Hidden Markov Model (HMM) smoothing for musically coherent chord transitions.
-  - Key signature estimation with Krumhansl-Schmuckler profiles and confidence metrics.
+  - Key estimation with Essentia’s bgate profile and a strength estimate.
   - Beat tracking, dynamic BPM calculation, and time signature estimation.
 - **🎸 Smart Fretboard Voicings & Capo Engine**:
   - Interactive SVG guitar chord diagrams with fingerings, open strings, and barre markers.
@@ -108,13 +108,15 @@ graph TD
 │   │   ├── Visualizer.js        # Audio metronome beat indicator
 │   │   └── WaveformDisplay.js   # Interactive waveform seeking and section overlay
 │   └── lib/
-│       ├── audioWorker.js       # Dedicated Web Worker running Essentia WASM DSP algorithms
+│       ├── audioWorker.js       # Web Worker that initializes Essentia WASM
+│       ├── analyzeAudio.js      # Audio analysis shared by the worker and offline tests
 │       ├── benchmarkSongs.js    # Ground-truth metadata for benchmark audio tracks
 │       ├── chordTemplates.js   # Legacy reference templates (deprecated in favor of workerDSP.js)
 │       ├── musicTheory.js       # Unified music theory, enharmonic transposition & Roman numerals
 │       └── workerDSP.js         # Production DSP engine: calibrated templates, Viterbi HMM & smoothing
 ├── scripts/
-│   ├── run_benchmark.js         # 10-song DSP ground-truth concordance & calibration runner
+│   ├── run_benchmark.js         # Chord vocabulary, key and tempo on ten recordings
+│   ├── test_accuracy.js         # Timed predictions on generated audio and the demo
 │   └── test_invariants.js       # Fast mathematical, DSP, and music theory invariant test suite
 ├── package.json
 └── next.config.mjs              # Webpack WASM polyfill configuration
@@ -153,14 +155,14 @@ graph TD
 
 ## 🧪 Testing & Benchmarks
 
-Cadence includes both deterministic invariant testing and full offline benchmark suites:
+Both checks use the same audio analysis code as the browser. Run them from the project root.
+
+- **npm test** checks music theory and chart behavior, then runs the demo and generated recordings through Essentia. Each timed score measures the fraction of the clip where the chord matches the reference at that instant. The suite covers inversions, fast changes, seventh chords, low volume, rests and background noise.
+- **npm run benchmark** evaluates up to 180 seconds of each of the ten bundled songs. It reports the mean per-song F1 for distinct chord names before and after default chart simplification. It also checks key and tempo. The song annotations have no timestamps, so this score cannot measure timing or chord order.
 
 ```bash
-# Run fast mathematical, DSP, and music theory invariant tests
 npm test
-
-# Run 10-song chord detection benchmark against ground truth
-node scripts/run_benchmark.js
+npm run benchmark
 ```
 
 ---

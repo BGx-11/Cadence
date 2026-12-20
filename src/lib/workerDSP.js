@@ -138,7 +138,7 @@ export function computeChordConfidence(hpcpVector, stateIdx, bassVector = null) 
   return Math.max(0.1, Math.min(0.98, match));
 }
 
-export function computeEmissionScores(hpcpVector, bassVector = null, diatonicChords = null) {
+export function computeEmissionScores(hpcpVector, bassVector = null, diatonicChords = null, scaleChords = null) {
   // Pre-normalization energy check (DSP-13 / Item 3):
   // normalizeHPCP() scales non-zero chroma so its largest bin is 1.0,
   // making post-normalization thresholds ineffective on low-volume/ambient audio.
@@ -160,15 +160,23 @@ export function computeEmissionScores(hpcpVector, bassVector = null, diatonicCho
   for (let root = 0; root < 12; root++) {
     const rotated = rotateArray(hpcp, root);
     // Bass note bonus: if bass profile has distinct energy at this root note
-    const bassBonus = (bassVector && bassVector[root] > 0.3) ? bassVector[root] * 0.25 : 0;
+    const bassBonus = (bassVector && bassVector[root] > 0.3) ? bassVector[root] * 0.07 : 0;
     
     for (const type of CHORD_TYPES) {
       const chordLabel = NOTE_NAMES[root] + type;
       const template = CHORD_TEMPLATES[type];
       let score = scoreChordMatch(rotated, template);
       score += (TYPE_BIAS[type] || 0);
-      score += rotated[0] * 0.18; // Root note salience
-      score += bassBonus;
+      // A loud bass may be the third or fifth. Reward agreement across the
+      // whole triad, including the defining tone of suspended chords.
+      const third = type === 'sus2' ? 2 : type === 'sus4' ? 5 : template[3] > 0 ? 3 : 4;
+      const fifth = type === 'dim' ? 6 : 7;
+      score += 0.5 * Math.min(0.6, rotated[0], rotated[third], rotated[fifth]);
+      score += rotated[0] * 0.07 + bassBonus;
+
+      // Let the mode break close major/minor ties without ruling out borrowed chords.
+      const triad = type === 'm7' ? 'm' : type === '7' || type === 'maj7' ? '' : type;
+      if (scaleChords?.has(NOTE_NAMES[root] + triad)) score += 0.08;
       
       // Harmonic family bonus: if chord belongs to the song's key family, boost it
       if (diatonicChords && diatonicChords.has(chordLabel)) {
@@ -244,6 +252,21 @@ export function getHarmonicFamily(keyRoot, keyScale) {
   return family;
 }
 
+function getScaleTriads(root, keyScale) {
+  const tonic = NOTE_NAMES.indexOf(root);
+  const chords = new Set();
+  if (tonic < 0 || !keyScale) return chords;
+  const minor = keyScale.toLowerCase().includes('minor');
+  const qualities = minor
+    ? ['m', null, 'dim', '', null, 'm', null, 'm', '', null, '', null]
+    : ['', null, 'm', null, 'm', '', null, '', null, 'm', null, 'dim'];
+  qualities.forEach((quality, interval) => {
+    if (quality !== null) chords.add(NOTE_NAMES[(tonic + interval) % 12] + quality);
+  });
+  if (minor) chords.add(NOTE_NAMES[(tonic + 7) % 12]); // Harmonic minor V
+  return chords;
+}
+
 export function buildTransitionMatrix(keyRoot, keyScale) {
   let root = keyRoot;
   const flatToSharp = { 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' };
@@ -285,7 +308,55 @@ export function buildTransitionMatrix(keyRoot, keyScale) {
       }
     }
   }
-  return { matrix, diatonicChords };
+  return { matrix, diatonicChords, scaleChords: getScaleTriads(root, keyScale) };
+}
+
+const clampUnit = value => Math.max(0, Math.min(1, value));
+
+// Use the track's recurring chords to resolve uncertain beats. Count soft
+// evidence across the whole song so a single early mistake cannot lock it in.
+export function applySongContext(emissions, transitions) {
+  const support = new Float64Array(NO_CHORD_STATE);
+  let audible = 0;
+  for (const scores of emissions) {
+    if (scores[NO_CHORD_STATE] === 1) continue;
+    for (let s = 0; s < NO_CHORD_STATE; s++) support[s] += scores[s];
+    audible++;
+  }
+  const strength = clampUnit((audible - 32) / 80);
+  if (!strength) return;
+  // Ramp in gradually on longer tracks and cap the influence of common chords.
+  const prior = support.map(sum => (1 + Math.min(6, 60 * sum / (audible + 20))) ** (0.85 * strength));
+
+  // Make it easier to return to a recurring chord without increasing its
+  // self-transition probability. Otherwise alternating chords can collapse
+  // into a single held chord. Keep every row a probability distribution.
+  for (let from = 0; from < NUM_STATES; from++) {
+    const row = transitions.subarray(from * NUM_STATES, (from + 1) * NUM_STATES);
+    let total = row[NO_CHORD_STATE];
+    for (let to = 0; to < NO_CHORD_STATE; to++) {
+      if (from !== to) row[to] *= prior[to];
+      total += row[to];
+    }
+    for (let to = 0; to < NUM_STATES; to++) row[to] /= total;
+  }
+
+  for (const scores of emissions) {
+    const uncertainty = clampUnit((0.35 - Math.max(...scores)) * 6);
+    if (!uncertainty) continue;
+    let total = scores[NO_CHORD_STATE];
+    for (let s = 0; s < NO_CHORD_STATE; s++) {
+      scores[s] *= prior[s] ** uncertainty;
+      total += scores[s];
+    }
+    for (let s = 0; s < NUM_STATES; s++) scores[s] /= total;
+  }
+}
+
+// A decisive beat can justify changing chords even for just one beat.
+function emissionWeight(scores) {
+  if (scores[NO_CHORD_STATE] === 1) return 1;
+  return 1 + 1.4 * clampUnit((Math.max(...scores) - 0.25) / 0.15);
 }
 
 export function viterbiDecode(emissionScores, transMatrix) {
@@ -297,22 +368,24 @@ export function viterbiDecode(emissionScores, transMatrix) {
   const backpointer = new Int32Array(T * N);
   
   const uniformPrior = Math.log(1 / N);
-  const EMISSION_WEIGHT = 1.0;
+  const logTransitions = transMatrix.map(p => Math.log(Math.max(1e-10, p)));
+  const firstWeight = emissionWeight(emissionScores[0]);
   
   for (let s = 0; s < N; s++) {
-    viterbi[s] = uniformPrior + EMISSION_WEIGHT * Math.log(Math.max(1e-10, emissionScores[0][s]));
+    viterbi[s] = uniformPrior + firstWeight * Math.log(Math.max(1e-10, emissionScores[0][s]));
     backpointer[s] = 0;
   }
   
   for (let t = 1; t < T; t++) {
+    const weight = emissionWeight(emissionScores[t]);
     for (let s = 0; s < N; s++) {
       let bestPrev = -Infinity;
       let bestPrevState = 0;
       for (let ps = 0; ps < N; ps++) {
-        const val = viterbi[(t - 1) * N + ps] + Math.log(Math.max(1e-10, transMatrix[ps * N + s]));
+        const val = viterbi[(t - 1) * N + ps] + logTransitions[ps * N + s];
         if (val > bestPrev) { bestPrev = val; bestPrevState = ps; }
       }
-      viterbi[t * N + s] = bestPrev + EMISSION_WEIGHT * Math.log(Math.max(1e-10, emissionScores[t][s]));
+      viterbi[t * N + s] = bestPrev + weight * Math.log(Math.max(1e-10, emissionScores[t][s]));
       backpointer[t * N + s] = bestPrevState;
     }
   }
@@ -572,10 +645,10 @@ export function computeWaveformData(audioData, numBins) {
 
 // Some beat trackers first fire one full beat into a recording.
 // Fill in the first pulse only when sound starts immediately and the grid lines up.
-export function includeOpeningBeat(beats, bpm, samples, sampleRate) {
-  if (beats.length < 4 || !(bpm > 0) || Math.abs(beats[0] - 60 / bpm) > 0.06) return beats;
+export function includeOpeningBeat(beats, bpm, samples, sampleRate, threshold = 0.01) {
+  if (beats.length < 4 || !(bpm > 0) || Math.abs(beats[0] - 60 / bpm) > Math.min(0.1, 0.15 * 60 / bpm)) return beats;
   const end = Math.min(samples.length, Math.floor(sampleRate * 0.08));
   let energy = 0;
   for (let i = 0; i < end; i++) energy += samples[i] ** 2;
-  return energy > end * 0.0001 ? [0, ...beats] : beats;
+  return energy > end * threshold ** 2 ? [0, ...beats] : beats;
 }

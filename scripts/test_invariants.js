@@ -46,6 +46,8 @@ import {
   consolidateChords,
   detectTimeSignature,
   computeEmissionScores,
+  applySongContext,
+  buildTransitionMatrix,
   includeOpeningBeat,
   scoreChordMatch
 } from '../src/lib/workerDSP.js';
@@ -60,6 +62,26 @@ import {
     samples.fill(0.1);
     assert(includeOpeningBeat(beats, 80, samples, 8000).join() === '0,0.75,1.5,2.25,3', 'Include the first audible beat');
     assert(includeOpeningBeat(beats, 120, samples, 8000) === beats, 'Preserve an offset beat grid');
+  }
+
+  {
+    const { matrix, diatonicChords, scaleChords } = buildTransitionMatrix('Bb', 'minor');
+    assert(scaleChords.has('A#m') && scaleChords.has('F') && scaleChords.has('Fm'));
+    const profile = [1, 0, 0, 0, 0.8, 0, 0, 0.7, 0, 0, 0, 0];
+    const emissions = Array.from({ length: 128 }, () =>
+      computeEmissionScores(profile, null, diatonicChords, scaleChords)
+    );
+    const rest = computeEmissionScores(Array(12).fill(0));
+    const originalRest = rest.slice();
+    applySongContext([...emissions, rest], matrix);
+    assert.deepStrictEqual(rest, originalRest, 'Recurring chords must leave silence alone');
+    for (let i = 0; i < NUM_STATES; i++) {
+      const row = matrix.subarray(i * NUM_STATES, (i + 1) * NUM_STATES);
+      assert(Math.abs(row.reduce((a, b) => a + b) - 1) < 1e-9, 'Transition probabilities must sum to one');
+    }
+    for (const scores of emissions) {
+      assert(Math.abs(scores.reduce((a, b) => a + b) - 1) < 1e-9, 'Emission probabilities must sum to one');
+    }
   }
 
   // 1. Verify DSP-01: Real Chord Template Dimensions & Diminished Weights

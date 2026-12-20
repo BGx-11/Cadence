@@ -8,7 +8,8 @@
     "build": "node node_modules/next/dist/bin/next build --webpack",
     "start": "node node_modules/next/dist/bin/next start",
     "lint": "node node_modules/eslint/bin/eslint.js .",
-    "test": "node scripts/test_invariants.js"
+    "test": "node scripts/test_invariants.js && node scripts/test_accuracy.js",
+    "benchmark": "node scripts/run_benchmark.js"
   },
   "dependencies": {
     "essentia.js": "^0.1.3",
