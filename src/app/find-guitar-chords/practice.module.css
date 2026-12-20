@@ -1,0 +1,13 @@
+.page { width: min(88%, 1040px); margin-inline: auto; padding: 40px 0 80px; color: var(--foreground); }
+.page a { display: inline-flex; gap: 8px; align-items: center; font-size: 18px; letter-spacing: -.03em; font-weight: 650; }
+.page a:hover { color: var(--accent-ink); }
+.page h1 { font-size: clamp(48px, 7.7vw, 100px); letter-spacing: -.072em; line-height: 1; margin: .85em 0; }
+.page h1 em { font: italic 1.08em/1 var(--font-serif), Georgia, serif; color: var(--accent-ink); letter-spacing: -.045em; }
+.page section { border-top: 1px solid var(--border-strong); padding-block: 36px; display: grid; grid-template-columns: 35% 1fr; gap: 16px 6%; }
+.page h2 { font-weight: 660; font-size: clamp(26px, 3vw, 36px); line-height: 1.12; letter-spacing: -.05em; }
+.page p { grid-column: 2; font-size: clamp(17px, 1.7vw, 20px); line-height: 1.55; color: var(--foreground-muted); }
+.page .start { margin-top: 24px; border-bottom: 1px solid; padding-bottom: 5px; }
+@media (max-width: 670px) {
+  .page section { display: block; }
+  .page p { margin-top: 16px; }
+}

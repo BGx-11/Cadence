@@ -4,7 +4,23 @@ import Image from 'next/image';
 import { useRef, useState } from 'react';
 import { ArrowUpRight, ArrowUpFromLine, LockKeyhole, Disc3 } from 'lucide-react';
 import { createDemo } from '@/lib/demo';
+import { description, site } from '@/app/site';
 import Turntable from './Turntable';
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', '@id': site + '/#website', name: 'Cadence', alternateName: 'Cadence by BGx', url: site + '/' },
+    {
+      '@type': 'WebApplication', name: 'Cadence', description, url: site + '/',
+      image: site + '/cadence.jpg', applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Any', isAccessibleForFree: true,
+      isPartOf: { '@id': site + '/#website' },
+      author: { '@type': 'Person', name: 'BGx', url: 'https://iambgx.in/' },
+      featureList: ['Guitar chord diagrams', 'Key and tempo estimates', 'Chord editing', 'Playback speed and looping'],
+    },
+  ],
+};
 
 export default function UploadZone({ onFileSelected }) {
   const input = useRef(null);
@@ -12,6 +28,7 @@ export default function UploadZone({ onFileSelected }) {
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
       <main
         className={`sleeve${dragging ? ' dragging' : ''}`}
         onDragOver={event => {
