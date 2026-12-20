@@ -209,7 +209,7 @@ export function smartSmoothChords(chordsList, totalDuration = 0, options = {}) {
       let clean = [];
       for (let i = 0; i < merged.length; i++) {
         const cur = merged[i];
-        if (cur.duration < 0.4 && !cur.isUserEdited && clean.length > 0) {
+        if (cur.duration < Math.min(0.4, beatSec * 0.7) && !cur.isUserEdited && clean.length > 0) {
           const prev = clean[clean.length - 1];
           prev.duration += cur.duration;
           prev.beatCount = (prev.beatCount || 1) + (cur.beatCount || 1);
@@ -227,11 +227,18 @@ export function smartSmoothChords(chordsList, totalDuration = 0, options = {}) {
     return merged;
   }
 
+  // Keep clear one-beat changes and rests in smart mode. Longer changes
+  // need less evidence, while relaxed pacing still favours longer holds.
+  const preserve = c => c.isUserEdited || (pacing === 'smart' && (
+    c.chord === 'N.C.' ||
+    (c.duration >= beatSec * 0.7 && c.confidence >= (c.beatCount >= 2 ? 0.75 : 0.96))
+  ));
+
   // Adaptive threshold based on tempo
   // At 120 BPM: 2 beats = 1.0s. At 80 BPM: 2 beats = 1.5s. At 160 BPM: 2 beats = 0.75s.
   const minDuration = pacing === 'relaxed'
     ? Math.max(1.8, Math.min(2.8, beatSec * 3.5))
-    : Math.max(0.85, Math.min(1.4, beatSec * 1.8));
+    : Math.min(1.4, beatSec * 1.8);
 
   // 1. Merge consecutive identical chords
   let list = mergeConsecutiveIdentical(chordsList);
@@ -245,10 +252,10 @@ export function smartSmoothChords(chordsList, totalDuration = 0, options = {}) {
     const nextList = [];
     for (let i = 0; i < list.length; i++) {
       const cur = list[i];
-      const prev = i > 0 ? list[i - 1] : null;
+      const prev = nextList.at(-1);
       const next = i < list.length - 1 ? list[i + 1] : null;
 
-      if (prev && next && prev.chord === next.chord && cur.chord !== prev.chord && !cur.isUserEdited) {
+      if (prev && next && prev.chord === next.chord && cur.chord !== prev.chord && !preserve(cur)) {
         const excursionLimit = pacing === 'relaxed' ? 2.5 : 1.6;
         if (cur.duration <= excursionLimit) {
           prev.duration += cur.duration;
@@ -267,7 +274,7 @@ export function smartSmoothChords(chordsList, totalDuration = 0, options = {}) {
     let clean = [];
     for (let i = 0; i < list.length; i++) {
       const cur = list[i];
-      if (cur.duration < minDuration && !cur.isUserEdited && clean.length > 0) {
+      if (cur.duration < minDuration && !preserve(cur) && clean.length > 0) {
         const prev = clean[clean.length - 1];
         prev.duration += cur.duration;
         prev.beatCount = (prev.beatCount || 1) + (cur.beatCount || 1);
